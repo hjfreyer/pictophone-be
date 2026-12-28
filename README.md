@@ -4,7 +4,7 @@ A data store where an app writes deltas and reads integrated state, built on
 [Cloudflare Durable Objects](https://developers.cloudflare.com/durable-objects/).
 Not related to DoltHub's Dolt database.
 
-An early prototype. There is no authentication, so don't deploy it as it stands.
+An early prototype. There is no authentication, so don't put real data in it.
 
 ## How it fits together
 
@@ -58,14 +58,13 @@ Deltas that can't change a watched key stay pending until something needs them.
 
 ## Demo
 
-`npm run demo` starts dining philosophers at the address it prints. Open it in two
+`npm run dev` starts dining philosophers at the address it prints. Open it in two
 tabs and they share a table. Untick what a tab watches to see deltas stay pending.
 `demo/table.ts` has the handlers, `demo/worker.ts` the HTTP API, and `demo/public`
 the page.
 
-To deploy it, run `npm run deploy:demo`. A plain `wrangler deploy` uses the config in
-the root instead, which has no page and answers "Not found" at `/`. Anyone who has the
-address can play, so put something like Cloudflare Access in front if that matters.
+`npx wrangler deploy` deploys it. Anyone who has the address can play, so put
+something like Cloudflare Access in front if that matters.
 
 ## Known limits
 

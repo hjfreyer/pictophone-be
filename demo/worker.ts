@@ -6,7 +6,7 @@ export { DeltaShard, KeyShard } from "../src";
 class TableWatcher extends Watcher {
   protected override schema = table;
 }
-// Named as in the root config, so the demo can be deployed over a bare dolt Worker.
+// Same name as the class it extends, so this can be deployed over a bare dolt Worker.
 export { TableWatcher as Watcher };
 
 /**

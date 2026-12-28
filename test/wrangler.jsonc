@@ -1,9 +1,9 @@
 {
+  // dolt on its own, without the demo. Only the tests use this.
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "dolt-philosophers",
-  "main": "worker.ts",
+  "name": "dolt",
+  "main": "../src/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "public" },
   "durable_objects": {
     "bindings": [
       { "name": "DELTAS", "class_name": "DeltaShard" },

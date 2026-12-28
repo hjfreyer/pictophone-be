@@ -1,8 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "dolt",
-  "main": "src/index.ts",
+  "name": "pictophone-be",
+  "main": "demo/worker.ts",
   "compatibility_date": "2026-12-01",
+  "assets": { "directory": "demo/public" },
   "durable_objects": {
     "bindings": [
       { "name": "DELTAS", "class_name": "DeltaShard" },

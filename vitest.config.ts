@@ -9,8 +9,8 @@ const project = (name: string, folder: string, configPath: string) => ({
 export default defineConfig({
   test: {
     projects: [
-      project("dolt", "test", "./wrangler.jsonc"),
-      project("demo", "demo", "./demo/wrangler.jsonc"),
+      project("dolt", "test", "./test/wrangler.jsonc"),
+      project("demo", "demo", "./wrangler.jsonc"),
     ],
   },
 });
