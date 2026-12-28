@@ -46,13 +46,31 @@ Open a websocket at `/db/<name>/watch` and send `{"watch": ["key", ...]}` or
 again whenever it changes, as `{"key": "...", "version": "<delta id>"}`. Values are not
 sent. Quick changes may be merged, but the latest one always arrives.
 
-Only sealing changes a key. A delta that nobody asks about stays pending, and
-watchers don't hear about it.
+Only sealing changes a key, so a watched key has to have deltas sealed for it:
+
+- `Integrator.append` looks up which keys are watched after recording a delta, and
+  seals the delta if the schema's `mightTouch` says it could write one of them.
+- When a key is first watched, the `Watcher` seals pending deltas that could write
+  it. For this, extend `Watcher` with your schema, as `demo/worker.ts` does.
+
+Between them nothing is missed: each announces itself before it looks for the other.
+Deltas that can't change a watched key stay pending until something needs them.
+
+## Demo
+
+`npm run demo` starts dining philosophers at the address it prints. Open it in two
+tabs and they share a table. Untick what a tab watches to see deltas stay pending.
+`demo/table.ts` has the handlers, `demo/worker.ts` the HTTP API, and `demo/public`
+the page.
 
 ## Known limits
 
+- If a worker dies between recording a delta and sealing it, watchers hear nothing
+  until the append is repeated, or something else needs the delta. The demo's page
+  repeats an append that fails, with the same id.
+- Every append asks all the key shards what is watched.
 - The shard counts in `src/layout.ts` can't be changed once there is data.
-- `get` as of a cut walks back through history until it finds who wrote the key,
+- Reading as of a cut walks back through history until it finds who wrote the key,
   one round trip per step. `history` loads everything into memory.
 - A key that is read by many seals and rarely written builds up a list of
   readers. The next write to it has to record them all.

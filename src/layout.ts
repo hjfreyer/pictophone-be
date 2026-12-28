@@ -34,6 +34,10 @@ export function keyShardAt(env: Namespaces, db: string, index: number) {
   return env.KEYS.getByName(`${index}:${db}`);
 }
 
+export function allKeyShards(env: Namespaces, db: string) {
+  return Array.from({ length: KEY_SHARDS }, (_, i) => keyShardAt(env, db, i));
+}
+
 export function groupByKeyShard<T>(items: Iterable<T>, keyOf: (item: T) => Key): Map<number, T[]> {
   return Map.groupBy(items, (item) => keyShardIndex(keyOf(item)));
 }

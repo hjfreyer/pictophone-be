@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "dolt-philosophers",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "DELTAS", "class_name": "DeltaShard" },
+      { "name": "KEYS", "class_name": "KeyShard" },
+      { "name": "WATCHERS", "class_name": "TableWatcher" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DeltaShard", "KeyShard", "TableWatcher"] }
+  ]
+}

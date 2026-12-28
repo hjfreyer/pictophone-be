@@ -1,13 +1,19 @@
 import { DurableObject } from "cloudflare:workers";
+import { Integrator, type Schema } from "./integrator";
 import { groupByKeyShard, keyShardAt } from "./layout";
+import { Store } from "./store";
 import type { Key, KeyChanged, KeyPosition, WatchRequest } from "./types";
 
 /**
  * One client's websocket. The keys it watches can live in many shards, and a
  * socket can only live in one object, so this object holds it and the shards
  * report here. It hibernates between messages and stores nothing once closed.
+ *
+ * Extend it with a schema to have pending deltas sealed when a key they might
+ * change is watched. Without one, watchers only hear about what others seal.
  */
 export class Watcher extends DurableObject<Env> {
+  protected schema?: Schema;
   private sql = this.ctx.storage.sql;
   /** Requests run one at a time, so watch and unwatch can't overtake each other. */
   private lastRequest: Promise<void> = Promise.resolve();
@@ -34,6 +40,7 @@ export class Watcher extends DurableObject<Env> {
       }
     });
     await this.lastRequest;
+    if ("watch" in request) await this.catchUp(ws, request.watch);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -67,6 +74,13 @@ export class Watcher extends DurableObject<Env> {
     this.changed(positions.flat());
   }
 
+  /** Seals what was already pending. Whoever appends a delta from now on seals it themselves. */
+  private async catchUp(ws: WebSocket, keys: Key[]): Promise<void> {
+    if (!this.schema || ws.readyState !== WebSocket.OPEN) return;
+    const store = new Store(this.env, dbFor(ws));
+    await new Integrator(store, this.schema).catchUp(keys).catch((error) => console.error(error));
+  }
+
   private async unwatch(ws: WebSocket, keys: Key[]): Promise<void> {
     for (const key of keys) this.sql.exec("DELETE FROM watched WHERE key = ?", key);
     await this.onShards(ws, keys, (shard, some) => shard.unsubscribe(this.id, some));
@@ -86,7 +100,7 @@ export class Watcher extends DurableObject<Env> {
     ws: WebSocket, keys: Key[],
     call: (shard: ReturnType<typeof keyShardAt>, keys: Key[]) => Promise<T>,
   ): Promise<T[]> {
-    const { db } = ws.deserializeAttachment() as { db: string };
+    const db = dbFor(ws);
     return Promise.all(
       [...groupByKeyShard(keys, (key) => key)].map(([index, some]) =>
         call(keyShardAt(this.env, db, index), some),
@@ -97,6 +111,10 @@ export class Watcher extends DurableObject<Env> {
   private get id(): string {
     return this.ctx.id.toString();
   }
+}
+
+function dbFor(ws: WebSocket): string {
+  return (ws.deserializeAttachment() as { db: string }).db;
 }
 
 function parse(message: string | ArrayBuffer): WatchRequest | undefined {
