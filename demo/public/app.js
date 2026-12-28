@@ -305,8 +305,11 @@ function describe({ type, body }) {
 
 function outcomeOf({ type, result }) {
   if (!result.ok) return result.why;
-  const what = { Eat: "eats", Done: "puts forks down", SetForks: "noted" }[type]
-    ?? `taken from ${nameOf(result.from)}`;
+  const what = {
+    Eat: "eats",
+    Done: "puts forks down",
+    SetForks: { eating: "eats", hungry: "has to wait" }[result.now] ?? "noted",
+  }[type] ?? `taken from ${nameOf(result.from)}`;
   const fed = result.fed?.length > 0 ? `, so ${listed.format(result.fed.map(nameOf))} can eat` : "";
   return what + fed;
 }
