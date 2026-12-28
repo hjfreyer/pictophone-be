@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dolt",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "DELTAS", "class_name": "DeltaShard" },
+      { "name": "KEYS", "class_name": "KeyShard" },
+      { "name": "WATCHERS", "class_name": "Watcher" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DeltaShard", "KeyShard", "Watcher"] }
+  ]
+}
