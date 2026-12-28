@@ -58,23 +58,23 @@ describe("sealing for watched keys", () => {
   });
 
   it("leaves a delta that can't change a watched key pending", async () => {
-    await watch("f1.holder");
-    expect((await act("SetForks", { p: "p1", forks: ["f3"] })).result).toBeNull();
+    await watch("p1.wants");
+    expect((await act("Eat", { p: "p1" })).result).toBeNull();
   });
 
   it("seals what a watched delta comes after, even if it can't change a watched key", async () => {
-    const { heard } = await watch("f3.holder");
-    const change = await act("SetForks", { p: "p1", forks: ["f3"] });
-    const eat = await act("Eat", { p: "p1" }, [change.id]);
-    await vi.waitFor(() => expect(heard.get("f3.holder")).toBe(eat.id));
+    const { heard } = await watch("p1.wants");
+    const eat = await act("Eat", { p: "p1" });
+    const change = await act("SetForks", { p: "p1", forks: ["f3"] }, [eat.id]);
+    await vi.waitFor(() => expect(heard.get("p1.wants")).toBe(change.id));
     expect(await pending()).toEqual([]);
   });
 
   it("seals what was already pending when a key is first watched", async () => {
-    const eat = await act("Eat", { p: "p1" });
-    const unrelated = await act("SetForks", { p: "p2", forks: [] });
-    const { heard } = await watch("f1.holder");
-    await vi.waitFor(() => expect(heard.get("f1.holder")).toBe(eat.id));
+    const change = await act("SetForks", { p: "p1", forks: ["f3"] });
+    const unrelated = await act("Eat", { p: "p2" });
+    const { heard } = await watch("p1.wants");
+    await vi.waitFor(() => expect(heard.get("p1.wants")).toBe(change.id));
     expect((await pending()).map(({ id }) => id)).toEqual([unrelated.id]);
   });
 
@@ -139,13 +139,60 @@ describe("the table", () => {
     });
   });
 
-  it("drops someone from a queue they no longer want to be in", async () => {
-    await watch(...KEYS);
-    await act("Eat", { p: "p1" });
-    await act("Eat", { p: "p2" });
-    await act("SetForks", { p: "p2", forks: ["f4"] });
-    expect((await act("Done", { p: "p1" })).result).toEqual({ ok: true, fed: [] });
-    expect(await read("f2.waiting")).toEqual({ "f2.waiting": [] });
+  describe("when someone changes which forks they want", () => {
+    const want = async (p: string, ...forks: string[]) =>
+      (await act("SetForks", { p, forks })).result;
+    beforeEach(async () => {
+      await watch(...KEYS);
+      await act("Eat", { p: "p1" }); // Has f1 and f2.
+    });
+
+    it("lets them eat if they were waiting and their new forks are free", async () => {
+      await act("Eat", { p: "p2" });
+      expect(await want("p2", "f3", "f4")).toEqual({ ok: true, now: "eating", fed: [] });
+      expect(await read("p2.holds", "f2.waiting", "f3.waiting")).toEqual({
+        "p2.holds": ["f3", "f4"], "f2.waiting": [], "f3.waiting": [],
+      });
+    });
+
+    it("moves them to the right queues if they still have to wait", async () => {
+      await act("Eat", { p: "p2" });
+      expect(await want("p2", "f1", "f4")).toEqual({ ok: true, now: "hungry", fed: [] });
+      expect(await read("f1.waiting", "f2.waiting", "f3.waiting", "f4.waiting")).toEqual({
+        "f1.waiting": ["p2"], "f2.waiting": [], "f3.waiting": [], "f4.waiting": ["p2"],
+      });
+      expect((await act("Done", { p: "p1" })).result).toEqual({ ok: true, fed: ["p2"] });
+    });
+
+    it("feeds whoever was waiting for a fork they gave up", async () => {
+      await act("Eat", { p: "p2" });
+      expect(await want("p1", "f1")).toEqual({ ok: true, now: "eating", fed: ["p2"] });
+      expect(await read("p1.holds", "p2.holds")).toEqual({
+        "p1.holds": ["f1"], "p2.holds": ["f2", "f3"],
+      });
+    });
+
+    it("stops them eating if a new fork is taken, and feeds others with theirs", async () => {
+      await act("Eat", { p: "p3" }); // Has f3 and f4.
+      await act("Eat", { p: "p5" }); // Waits for f1.
+      expect(await want("p1", "f1", "f3")).toEqual({ ok: true, now: "hungry", fed: ["p5"] });
+      expect(await read("p1.holds", "f2.holder", "f1.waiting")).toEqual({
+        "p1.holds": [], "f2.holder": null, "f1.waiting": ["p1"],
+      });
+    });
+
+    it("sends them back to thinking if they want none", async () => {
+      await act("Eat", { p: "p2" });
+      expect(await want("p2")).toEqual({ ok: true, now: "thinking", fed: [] });
+      expect(await want("p1")).toEqual({ ok: true, now: "thinking", fed: [] });
+      expect(await read("f1.holder", "f2.waiting")).toEqual({
+        "f1.holder": null, "f2.waiting": [],
+      });
+    });
+
+    it("doesn't make them eat if they were only thinking", async () => {
+      expect(await want("p3", "f4")).toEqual({ ok: true, now: "thinking", fed: [] });
+    });
   });
 
   it("refuses deltas it doesn't know", async () => {
@@ -183,6 +230,13 @@ describe("the table", () => {
         const holds = seen[`${p}.holds`] as string[];
         expect(seen[`${p}.state`] === "eating").toBe(holds.length > 0);
         expect(forks.filter((f) => seen[`${f}.holder`] === p).sort()).toEqual([...holds].sort());
+        const wants = seen[`${p}.wants`] as string[];
+        if (holds.length > 0) expect(holds).toEqual(wants);
+        if (seen[`${p}.state`] === "hungry") {
+          expect(wants.some((f) => seen[`${f}.holder`] !== null)).toBe(true);
+        }
+        const queues = seen[`${p}.state`] === "hungry" ? [...wants].sort() : [];
+        expect(forks.filter((f) => (seen[`${f}.waiting`] as string[]).includes(p))).toEqual(queues);
       }
       reads++;
     }
@@ -214,6 +268,7 @@ it("never writes a key that mightTouch rules out", async () => {
   await act("Eat", { p: "p1" });
   await act("Eat", { p: "p2" });
   await act("Eat", { p: "p5" });
+  await act("SetForks", { p: "p1", forks: ["f1", "f4"] });
   await act("SetForks", { p: "p3", forks: ["f1"] });
   await act("Eat", { p: "p3" });
   await act("Revoke", { f: "f1" });
