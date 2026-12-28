@@ -3,6 +3,12 @@
   "name": "pictophone-be",
   "main": "demo/worker.ts",
   "compatibility_date": "2026-12-01",
+  // Cloudflare would also log every call between Durable Objects, and one click makes
+  // around a hundred. The Worker logs a line per request itself instead.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  },
   "assets": { "directory": "demo/public" },
   "durable_objects": {
     "bindings": [

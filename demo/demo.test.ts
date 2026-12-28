@@ -232,3 +232,25 @@ it("reads recent values without walking back through history", async () => {
   expect(get.mock.calls.every(([, asOf]) => asOf === undefined)).toBe(true);
   get.mockRestore();
 });
+
+describe("the log", () => {
+  it("has a line for each request, with what a delta did", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await watch("f1.holder");
+    const eat = await act("Eat", { p: "p1" });
+    expect(log).toHaveBeenLastCalledWith({
+      db, request: "POST append", status: 200, ms: expect.any(Number), delta: eat,
+    });
+    log.mockRestore();
+  });
+
+  it("says which delta failed", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await call("outcome", { id: "missing" }).catch(() => {});
+    expect(log).toHaveBeenCalledWith({
+      db, request: "POST outcome", delta: { id: "missing" },
+      error: expect.stringContaining("No such delta"), ms: expect.any(Number),
+    });
+    log.mockRestore();
+  });
+});

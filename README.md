@@ -66,6 +66,9 @@ the page.
 `npx wrangler deploy` deploys it. Anyone who has the address can play, so put
 something like Cloudflare Access in front if that matters.
 
+The deployed demo logs one line per request, with the delta and what it did. Look under
+Logs for the Worker in the Cloudflare dashboard, or run `npx wrangler tail`.
+
 ## Known limits
 
 - If a worker dies between recording a delta and sealing it, watchers hear nothing
