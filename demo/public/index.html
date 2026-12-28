@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Dining philosophers</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="room">
+    <header>
+      <h1>Dining philosophers</h1>
+      <p id="status" role="status">Connecting</p>
+    </header>
+    <svg id="picture" viewBox="-310 -300 620 590" role="group" aria-label="The table"></svg>
+    <p class="hint">Click a fork someone is holding to take it away. Open this page in
+      <a id="another" target="_blank">another tab</a> to share the table.</p>
+  </section>
+
+  <section class="side">
+    <div id="seats"></div>
+    <label class="switch"><input type="checkbox" id="auto"> Let them play by themselves</label>
+
+    <h2>This tab watches</h2>
+    <div class="watching" id="watching"></div>
+    <p class="note">A delta is sealed straight away only if it might change a key that some tab
+      is watching. Turn these off in every tab and deltas pile up as pending.</p>
+
+    <h2>Pending <span id="count"></span></h2>
+    <ul id="pending"></ul>
+
+    <h2>Sealed, newest first</h2>
+    <ol id="sealed"></ol>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

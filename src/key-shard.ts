@@ -152,12 +152,16 @@ export class KeyShard extends DurableObject<Env> {
     }
   }
 
-  async alarm(): Promise<void> {
-    this.redeliveryScheduled = false;
-    const watched = this.sql
+  watched(): Key[] {
+    return this.sql
       .exec<{ key: Key }>("SELECT DISTINCT key FROM subscriptions")
       .toArray()
       .map((row) => row.key);
+  }
+
+  async alarm(): Promise<void> {
+    this.redeliveryScheduled = false;
+    const watched = this.watched();
     await this.deliver(watched);
     if (this.undelivered(watched).size > 0) this.scheduleRedelivery();
   }
