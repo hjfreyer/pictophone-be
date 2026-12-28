@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "demo": "wrangler dev -c demo/wrangler.jsonc",
+    "deploy:demo": "wrangler deploy -c demo/wrangler.jsonc",
     "types": "wrangler types",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run"

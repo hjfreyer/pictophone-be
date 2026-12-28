@@ -8,10 +8,10 @@
     "bindings": [
       { "name": "DELTAS", "class_name": "DeltaShard" },
       { "name": "KEYS", "class_name": "KeyShard" },
-      { "name": "WATCHERS", "class_name": "TableWatcher" }
+      { "name": "WATCHERS", "class_name": "Watcher" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["DeltaShard", "KeyShard", "TableWatcher"] }
+    { "tag": "v1", "new_sqlite_classes": ["DeltaShard", "KeyShard", "Watcher"] }
   ]
 }

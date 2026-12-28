@@ -63,6 +63,10 @@ tabs and they share a table. Untick what a tab watches to see deltas stay pendin
 `demo/table.ts` has the handlers, `demo/worker.ts` the HTTP API, and `demo/public`
 the page.
 
+To deploy it, run `npm run deploy:demo`. A plain `wrangler deploy` uses the config in
+the root instead, which has no page and answers "Not found" at `/`. Anyone who has the
+address can play, so put something like Cloudflare Access in front if that matters.
+
 ## Known limits
 
 - If a worker dies between recording a delta and sealing it, watchers hear nothing

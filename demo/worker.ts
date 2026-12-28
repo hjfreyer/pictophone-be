@@ -3,9 +3,11 @@ import { initial, isValid, KEYS, table } from "./table";
 
 export { DeltaShard, KeyShard } from "../src";
 
-export class TableWatcher extends Watcher {
+class TableWatcher extends Watcher {
   protected override schema = table;
 }
+// Named as in the root config, so the demo can be deployed over a bare dolt Worker.
+export { TableWatcher as Watcher };
 
 /**
  * The page is served from public/, and /db/<name>/watch by dolt itself. This adds:
@@ -15,7 +17,7 @@ export class TableWatcher extends Watcher {
  *   POST /db/<name>/append         {id, type, body, after}, safe to repeat
  *   POST /db/<name>/outcome        {id}, seals the delta if it has to
  *
- * There is no authentication, so only run it locally.
+ * There is no authentication. Anyone who can reach it can play at any table.
  */
 export default {
   async fetch(request, env) {
