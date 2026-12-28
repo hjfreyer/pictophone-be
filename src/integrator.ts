@@ -1,6 +1,6 @@
 import { inOrder } from "./order";
 import type { Store } from "./store";
-import type { Delta, DeltaId, Json, Key, Resolution } from "./types";
+import type { Delta, DeltaId, Json, Key, Resolution, Version } from "./types";
 
 export interface Tx {
   read(key: Key): Promise<Json | undefined>;
@@ -12,7 +12,10 @@ export type Handler = (delta: Delta, tx: Tx) => Json | Promise<Json>;
 
 export interface Schema {
   handlers: Record<string, Handler>;
-  /** False only if the delta can't write the key in any state. Lets fresh reads seal less. */
+  /**
+   * False only if the delta can't write the key in any state. Lets fresh reads
+   * and watched keys seal less. Without it, any delta might write any key.
+   */
   mightTouch?(delta: Delta, key: Key): boolean;
 }
 
@@ -23,9 +26,20 @@ export class Integrator {
     private schema: Schema,
   ) {}
 
-  /** Records a delta. It has no effect until something needs it sealed. */
-  append(delta: Parameters<Store["put"]>[0]): Promise<DeltaId> {
-    return this.store.put(delta);
+  /**
+   * Records a delta, and seals it if it might change a key someone is watching.
+   * Otherwise it has no effect until something needs it sealed.
+   *
+   * If this throws, the delta may be recorded but not sealed. Choose the id
+   * yourself so that you can safely call again.
+   */
+  async append(delta: Parameters<Store["put"]>[0]): Promise<DeltaId> {
+    const id = await this.store.put(delta);
+    // This looks for watched keys after recording the delta, and a new watcher
+    // looks for pending deltas after subscribing. So one always finds the other.
+    const watched = await this.store.watched();
+    if (this.mightTouchAny(await this.store.getDelta(id), watched)) await this.outcome(id);
+    return id;
   }
 
   /** What a delta did. Seals it, and everything it comes after, if need be. */
@@ -53,7 +67,18 @@ export class Integrator {
     keys: Key[], asOf?: DeltaId[],
   ): Promise<{ values: Map<Key, Json | undefined>; asOf: DeltaId[] }> {
     if (asOf) for (const id of asOf) await this.outcome(id);
-    const cut = asOf ?? (await this.latestCut(keys));
+    let latest = asOf ? [] : await this.latest(keys);
+    for (let attempt = 0; !asOf && attempt < 5; attempt++) {
+      // If nothing moved between two looks, the first is a consistent cut, and
+      // there is no need to walk back through history to find the values.
+      const again = await this.latest(keys);
+      if (again.every(({ version }, i) => version === latest[i]!.version)) {
+        const values = new Map(keys.map((key, i) => [key, latest[i]!.value]));
+        return { values, asOf: cutOf(latest) };
+      }
+      latest = again;
+    }
+    const cut = asOf ?? cutOf(latest);
     const values = await Promise.all(
       keys.map(async (key) => [key, (await this.store.get(key, cut)).value] as const),
     );
@@ -62,11 +87,19 @@ export class Integrator {
 
   /** Like `read`, but includes every delta appended before the call. */
   async readFresh(keys: Key[]): ReturnType<Integrator["read"]> {
-    const { mightTouch } = this.schema;
-    for (const delta of await this.store.pending()) {
-      if (!mightTouch || keys.some((key) => mightTouch(delta, key))) await this.outcome(delta.id);
-    }
+    await this.catchUp(keys);
     return this.read(keys);
+  }
+
+  /** Seals every pending delta that might write one of these keys. */
+  async catchUp(keys: Key[]): Promise<void> {
+    const errors: unknown[] = [];
+    for (const delta of await this.store.pending()) {
+      if (!this.mightTouchAny(delta, keys)) continue;
+      // One delta that can't be sealed shouldn't hold up the others.
+      await this.outcome(delta.id).catch((error) => errors.push(error));
+    }
+    if (errors.length > 0) throw new AggregateError(errors, "Some deltas could not be sealed");
   }
 
   /** A guess at where keys will end up once pending deltas are sealed. Commits nothing. */
@@ -85,9 +118,13 @@ export class Integrator {
     return new Map(await Promise.all(values));
   }
 
-  private async latestCut(keys: Key[]): Promise<DeltaId[]> {
-    const latest = await Promise.all(keys.map((key) => this.store.get(key)));
-    return [...new Set(latest.map(({ version }) => version))].filter((id) => id !== null);
+  private latest(keys: Key[]) {
+    return Promise.all(keys.map((key) => this.store.get(key)));
+  }
+
+  private mightTouchAny(delta: Delta, keys: Key[]): boolean {
+    const { mightTouch } = this.schema;
+    return mightTouch ? keys.some((key) => mightTouch(delta, key)) : keys.length > 0;
   }
 
   /** Runs a delta's handler, remembering what it read and wrote. */
@@ -109,4 +146,8 @@ export class Integrator {
     );
     return { reads: new Map(reads), writes, result };
   }
+}
+
+function cutOf(latest: { version: Version }[]): DeltaId[] {
+  return [...new Set(latest.map(({ version }) => version))].filter((id) => id !== null);
 }

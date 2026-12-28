@@ -1,4 +1,4 @@
-import { allDeltaShards, deltaShard, keyShard } from "./layout";
+import { allDeltaShards, allKeyShards, deltaShard, keyShard } from "./layout";
 import { inOrder } from "./order";
 import type {
   Delta, DeltaId, DeltaRecord, HistoryEntry, Json, Key, Resolution, SealOutcome, Version,
@@ -42,6 +42,14 @@ export class Store {
       allDeltaShards(this.env, this.db).map((shard) => shard.pending()),
     );
     return shards.flat().map(toDelta);
+  }
+
+  /** Every key that some websocket is watching. */
+  async watched(): Promise<Key[]> {
+    const shards = await Promise.all(
+      allKeyShards(this.env, this.db).map((shard) => shard.watched()),
+    );
+    return shards.flat();
   }
 
   /** A key's latest sealed value, or its value as of a cut, which never changes. */
